@@ -1,0 +1,11 @@
+version: 1
+app: day-planner
+description: Day Planner static site (index.html + ex/*.jpg)
+build:
+  template: static-nginx
+run:
+  ports:
+    - "auto:80"
+health:
+  http: /
+  port: 80

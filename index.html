@@ -1,0 +1,929 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Day Planner</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one narrow column — week strip or month grid on top, the chosen day's checklist below; repeating items live in their own view */
+:root {
+  --bg: #f5f7f8;
+  --surface: #ffffff;
+  --fg: #1c2a33;
+  --muted: #6b7c87;
+  --line: #dde4e8;
+  --accent: #2f6f8f;
+  --accent-soft: #e2eef4;
+  --accent-fg: #ffffff;
+  --danger: #b5473a;
+  --holiday: #c2452f;
+  --holiday-soft: #fbe9e5;
+  --workout: #3d7f52;
+  --workout-soft: #eef6f0;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12191e; --surface: #1a242b; --fg: #e3eaee; --muted: #8b9ba5;
+    --line: #2a3740; --accent: #6fb3d4; --accent-soft: #1f3542; --accent-fg: #0e1a20; --danger: #e07a6c;
+    --holiday: #ef8a76; --holiday-soft: #3a2420; --workout: #7cc495; --workout-soft: #1a2c22;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12191e; --surface: #1a242b; --fg: #e3eaee; --muted: #8b9ba5;
+  --line: #2a3740; --accent: #6fb3d4; --accent-soft: #1f3542; --accent-fg: #0e1a20; --danger: #e07a6c;
+  --holiday: #ef8a76; --holiday-soft: #3a2420; --workout: #7cc495; --workout-soft: #1a2c22;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+}
+.wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { margin: 0; font-family: var(--font-num); font-size: 22px; font-weight: 700; text-wrap: balance; }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.nav { display: flex; gap: 6px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.btn {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 8px;
+  padding: 6px 12px; font-size: 14px;
+}
+.btn:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: transparent; padding: 6px 12px; font-size: 14px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 700; }
+
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.day {
+  border: 1px solid transparent; background: transparent; border-radius: 10px;
+  padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.day:hover { background: var(--surface); }
+.day .wd { font-size: 12px; color: var(--muted); letter-spacing: .02em; }
+.day .dn { font-family: var(--font-num); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dots { height: 6px; display: flex; gap: 3px; justify-content: center; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); opacity: .7; }
+.off .dn, .off .wd { color: var(--holiday); }
+.day.today .dn, .cell.today .dn { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.day.sel { background: var(--accent); border-color: var(--accent); }
+.day.sel .wd, .day.sel .dn { color: var(--accent-fg); }
+.day.sel .dots i, .cell.sel .dots i { background: var(--accent-fg); }
+
+.month { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+.month .heads, .month .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.month .heads span { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 4px; }
+.month .heads span:first-child, .month .heads span:last-child { color: var(--holiday); }
+.cell {
+  border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 5px 0 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0;
+}
+.cell:hover { background: var(--accent-soft); }
+.cell .dn { font-family: var(--font-num); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cell .hn { font-size: 10px; line-height: 1.2; color: var(--holiday); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 2px; }
+.cell.hol { background: var(--holiday-soft); }
+.cell.out { opacity: .35; }
+.cell.sel { background: var(--accent); }
+.cell.sel .dn, .cell.sel .hn { color: var(--accent-fg); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); gap: 8px 12px; flex-wrap: wrap; }
+.panel-head h2 { margin: 0; font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill { font-size: 12px; font-weight: 500; color: var(--holiday); background: var(--holiday-soft); border-radius: 999px; padding: 1px 8px; }
+.head-right { display: flex; align-items: center; gap: 10px; }
+.progress { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.link { border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 2px 4px; text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { color: var(--accent); }
+
+ul { list-style: none; margin: 0; padding: 0; }
+li.item { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+li.item:last-child { border-bottom: 0; }
+.check {
+  width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line); background: transparent;
+  display: grid; place-items: center; padding: 0;
+}
+.check svg { width: 14px; height: 14px; opacity: 0; }
+.done .check { background: var(--accent); border-color: var(--accent); }
+.done .check svg { opacity: 1; }
+.text { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; }
+.done .text .t { color: var(--muted); text-decoration: line-through; }
+.meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
+.time { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.tag { color: var(--accent); }
+.del { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 6px; border-radius: 6px; }
+.del:hover { color: var(--danger); background: var(--accent-soft); }
+.empty { padding: 28px 16px; text-align: center; color: var(--muted); }
+
+form.add { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--accent-soft); flex-wrap: wrap; }
+input[type="text"], input[type="time"], input[type="number"], input[type="date"] {
+  font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+}
+input[type="time"] { width: 120px; font-family: var(--font-num); }
+input[type="date"] { font-family: var(--font-num); }
+.every { width: 72px; font-family: var(--font-num); text-align: center; }
+.rule { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; color: var(--fg); }
+.grow { flex: 1 1 160px; min-width: 0; }
+.addTime { border: 1px dashed var(--line); background: transparent; color: var(--muted); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.addTime:hover { border-color: var(--accent); color: var(--accent); }
+.primary { background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 8px; padding: 8px 16px; font-weight: 700; }
+
+/* Repeating view */
+.rec-row { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+.rec-row:last-child { border-bottom: 0; }
+.rec-row .text { flex: 1; }
+.rec-edit { padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--accent-soft); display: flex; flex-direction: column; gap: 10px; }
+.rec-edit .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.warn { color: var(--danger); }
+.hint { font-size: 13px; color: var(--muted); }
+.status { font-size: 12px; color: var(--muted); text-align: center; }
+
+/* Workouts */
+.dots b { width: 6px; height: 6px; border-radius: 2px; background: var(--workout); }
+.day.sel .dots b, .cell.sel .dots b { background: var(--accent-fg); }
+li.wo { grid-template-columns: 28px 1fr auto; background: var(--workout-soft); }
+li.wo .tag { color: var(--workout); font-weight: 500; }
+li.rest .text .t { color: var(--muted); }
+.wo-log { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 12px; padding-top: 6px; }
+.wo-ex { display: flex; flex-direction: column; gap: 6px; }
+.wo-ex-head { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.wo-ex.done .wo-ex-head span { color: var(--muted); text-decoration: line-through; }
+.mini { width: 18px; height: 18px; border-radius: 5px; }
+.mini svg { width: 11px; height: 11px; }
+.wo-ex.done .check { background: var(--workout); border-color: var(--workout); }
+.wo-ex.done .check svg { opacity: 1; }
+.sets { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 26px; }
+.set { display: flex; align-items: center; gap: 3px; font-size: 13px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
+.set input { width: 44px; padding: 3px 4px; font-family: var(--font-num); font-size: 14px; text-align: center; border-radius: 6px; }
+.set .n { font-family: var(--font-num); font-size: 11px; }
+.wo-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+select { font: inherit; font-size: 14px; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+.expand { border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 4px 6px; border-radius: 6px; }
+.expand:hover { color: var(--workout); }
+
+.gym-sec { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.gym-sec:last-child { border-bottom: 0; }
+.gym-sec h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.seq { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.seq-item { display: flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 14px; background: var(--surface); }
+.seq-item.is-rest { color: var(--muted); border-style: dashed; }
+.seq-item .n { font-family: var(--font-num); font-size: 11px; color: var(--muted); margin-right: 4px; }
+.seq-item button { border: 0; background: transparent; color: var(--muted); padding: 0 4px; font-size: 14px; border-radius: 4px; }
+.seq-item button:hover { color: var(--fg); }
+.plan { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.plan-name { font-weight: 700; flex: 1; min-width: 0; }
+.ex-row { display: grid; grid-template-columns: 1fr 52px 14px 52px 64px auto; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.ex-row input { padding: 6px 6px; font-size: 14px; min-width: 0; width: 100%; }
+.ex-row input[type="number"] { font-family: var(--font-num); text-align: center; }
+.ex-head { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+@media (max-width: 420px) { .ex-row { grid-template-columns: 1fr 38px 8px 38px 48px auto; gap: 4px; } .ex-row input[type="number"] { padding-inline: 2px; } }
+[hidden] { display: none !important; }
+.howto { border: 0; background: transparent; color: var(--workout); font-size: 12px; padding: 2px 6px; margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+.demo { margin-left: 26px; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+.frames { position: relative; aspect-ratio: 3 / 2; max-width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+.frames img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.frames img + img { animation: flip 2.4s steps(1) infinite; }
+@keyframes flip { 0% { opacity: 0; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .frames { aspect-ratio: 3 / 1; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  .frames img { position: static; } .frames img + img { animation: none; }
+}
+.demo-links { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.demo-links a { color: var(--workout); }
+@media (prefers-reduced-motion: no-preference) { .check, .day, .cell { transition: background .15s, border-color .15s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1 id="title">Planner</h1>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="View">
+        <button id="viewWeek" aria-pressed="true">Week</button>
+        <button id="viewMonth" aria-pressed="false">Month</button>
+        <button id="viewRec" aria-pressed="false">Repeating</button>
+        <button id="viewGym" aria-pressed="false">Workouts</button>
+      </div>
+      <div class="nav" id="nav">
+        <button class="btn" id="prev" aria-label="Previous">‹</button>
+        <button class="btn" id="todayBtn">Today</button>
+        <button class="btn" id="next" aria-label="Next">›</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="week" id="week"></div>
+  <div class="month" id="month" hidden>
+    <div class="heads"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+    <div class="grid" id="monthGrid"></div>
+  </div>
+
+  <section class="panel" id="dayPanel">
+    <div class="panel-head">
+      <h2 id="dayLabel"></h2>
+      <div class="head-right">
+        <span class="progress" id="progress"></span>
+        <button class="link" id="offToggle"></button>
+      </div>
+    </div>
+    <ul id="list"></ul>
+    <form class="add" id="addForm">
+      <input type="text" id="newText" class="grow" placeholder="What needs doing?" aria-label="Task" maxlength="200" required>
+      <button type="button" class="addTime" id="addTime">+ Time</button>
+      <input type="time" id="newTime" aria-label="Time" hidden>
+      <button class="primary" type="submit">Add</button>
+    </form>
+  </section>
+
+  <section class="panel" id="recPanel" hidden>
+    <div class="panel-head">
+      <h2>Repeating tasks</h2>
+      <span class="hint">These show up in your daily list automatically</span>
+    </div>
+    <div id="recList"></div>
+    <form class="add" id="recForm" style="flex-direction:column; align-items:stretch">
+      <div class="row" style="display:flex; gap:8px; flex-wrap:wrap">
+        <input type="text" id="recText" class="grow" placeholder="e.g. Take out the trash, Water the plants" aria-label="Repeating task" maxlength="200" required>
+        <input type="time" id="recTime" aria-label="Time (optional)">
+        <span class="rule"><input type="number" id="recDur" class="every" min="1" max="1440" placeholder="—" aria-label="Duration in minutes (optional)"> min</span>
+      </div>
+      <div class="row" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between">
+        <div class="rule">Every <input type="number" id="recEvery" class="every" min="1" max="365" value="1" aria-label="Days between repeats"> day(s), starting <input type="date" id="recStart" aria-label="Start date"></div>
+        <button class="primary" type="submit">Add repeating task</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel" id="gymPanel" hidden>
+    <div class="panel-head">
+      <h2>Workouts</h2>
+      <span class="hint">Your rotation shows up in the daily list</span>
+    </div>
+    <div id="gymBody"></div>
+  </section>
+
+  <p class="status" id="status">Loading…</p>
+</div>
+
+<script>
+(function () {
+  const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const MON = MONTHS.map(m => m.slice(0, 3));
+  const pad = n => String(n).padStart(2, "0");
+  const key = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  const nice = d => WD[d.getDay()] + ", " + MON[d.getMonth()] + " " + d.getDate();
+
+  // Taiwan public holidays and observed days off, 2026–2027: [full name, short name for the month grid]
+  const NY = ["Lunar New Year", "Lunar NY"], NYO = ["Lunar New Year (observed)", "Lunar NY"];
+  const HOLIDAYS = {
+    "2026-01-01": ["New Year's Day", "New Year"],
+    "2026-02-14": NY, "2026-02-15": ["Lunar New Year (Little New Year's Eve)", "Lunar NY"], "2026-02-16": ["Lunar New Year's Eve", "NY Eve"],
+    "2026-02-17": NY, "2026-02-18": NY, "2026-02-19": NY, "2026-02-20": NY, "2026-02-21": NY, "2026-02-22": NY,
+    "2026-02-27": ["Peace Memorial Day (observed)", "228"], "2026-02-28": ["Peace Memorial Day", "228"],
+    "2026-04-03": ["Children's Day (observed)", "Children"], "2026-04-04": ["Children's Day", "Children"],
+    "2026-04-05": ["Tomb Sweeping Day", "Qingming"], "2026-04-06": ["Tomb Sweeping Day (observed)", "Qingming"],
+    "2026-05-01": ["Labor Day", "Labor"], "2026-06-19": ["Dragon Boat Festival", "Dragon Bt"],
+    "2026-09-25": ["Mid-Autumn Festival", "Mid-Autumn"], "2026-09-28": ["Teachers' Day", "Teachers"],
+    "2026-10-09": ["National Day (observed)", "National"], "2026-10-10": ["National Day", "National"],
+    "2026-10-25": ["Retrocession Day", "Retrocess."], "2026-10-26": ["Retrocession Day (observed)", "Retrocess."],
+    "2026-12-25": ["Constitution Day", "Constit."],
+    "2027-01-01": ["New Year's Day", "New Year"],
+    "2027-02-04": ["Lunar New Year (Little New Year's Eve)", "Lunar NY"], "2027-02-05": ["Lunar New Year's Eve", "NY Eve"],
+    "2027-02-06": NY, "2027-02-07": NY, "2027-02-08": NY, "2027-02-09": NYO, "2027-02-10": NYO,
+    "2027-02-28": ["Peace Memorial Day", "228"], "2027-03-01": ["Peace Memorial Day (observed)", "228"],
+    "2027-04-04": ["Children's Day", "Children"], "2027-04-05": ["Tomb Sweeping Day", "Qingming"], "2027-04-06": ["Children's Day (observed)", "Children"],
+    "2027-05-01": ["Labor Day", "Labor"], "2027-06-09": ["Dragon Boat Festival", "Dragon Bt"],
+    "2027-09-15": ["Mid-Autumn Festival", "Mid-Autumn"], "2027-09-28": ["Teachers' Day", "Teachers"],
+    "2027-10-10": ["National Day", "National"], "2027-10-11": ["National Day (observed)", "National"],
+    "2027-10-25": ["Retrocession Day", "Retrocess."],
+    "2027-12-24": ["Constitution Day (observed)", "Constit."], "2027-12-25": ["Constitution Day", "Constit."]
+  };
+
+  let selected = today();
+  let view = "week";   // week | month | rec
+  let tasks = {};      // one-off: {date, time, text, done, createdAt}
+                       // every N days: {repeat:"interval", every, start, time, text, createdAt, doneDates:{}, skip:{}}
+                       // (older items may be {repeat:"weekly", weekdays:[..]} and still show up)
+                       // my day off: {kind:"dayoff", date}
+  let store = null;    // {add, update, remove}
+  let editing = null;  // id of the repeating item being edited
+
+  const $ = id => document.getElementById(id);
+  try { const v = localStorage.getItem("day-planner-view"); if (v === "month" || v === "week") view = v; } catch (e) {}
+
+  const daysOf = t => Array.isArray(t.weekdays) ? t.weekdays : (typeof t.weekday === "number" ? [t.weekday] : []);
+  const daysText = ds => ds.length === 7 ? "Every day" : "Every " + ds.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => WD[d]).join(", ");
+  const entries = () => Object.entries(tasks);
+  const fmtDur = m => m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min";
+  const isRec = t => t.repeat === "interval" || t.repeat === "weekly";
+  const dayNum = k => { const [y, m, d] = k.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000); };
+  const recLabel = t => t.repeat === "interval" ? (t.every === 1 ? "Every day" : "Every " + t.every + " days") : daysText(daysOf(t));
+  function fallsOn(t, k, wd) {
+    if (!t.start || t.start > k || (t.skip && t.skip[k])) return false;
+    if (t.repeat === "interval") return (dayNum(k) - dayNum(t.start)) % Math.max(1, t.every | 0) === 0;
+    return daysOf(t).includes(wd);
+  }
+  const myOffId = k => { const e = entries().find(([, t]) => t.kind === "dayoff" && t.date === k); return e ? e[0] : null; };
+
+  function offInfo(d) {
+    const k = key(d);
+    if (HOLIDAYS[k]) return { off: true, name: HOLIDAYS[k][0], short: HOLIDAYS[k][1] };
+    if (myOffId(k)) return { off: true, name: "Day off", short: "Day off" };
+    if (d.getDay() === 0 || d.getDay() === 6) return { off: true, name: "", short: "" };
+    return { off: false, name: "", short: "" };
+  }
+
+  // Every task that falls on date d, with its done state for that day
+  function occurrences(d) {
+    const k = key(d), wd = d.getDay(), out = [];
+    for (const [id, t] of entries()) {
+      if (t.kind) continue;
+      if (isRec(t)) {
+        if (fallsOn(t, k, wd))
+          out.push({ id, t, done: !!(t.doneDates && t.doneDates[k]) });
+      } else if (t.date === k) {
+        out.push({ id, t, done: !!t.done });
+      }
+    }
+    // Items with a time first (by time), then the rest in the order they were added
+    return out.sort((a, b) => (a.t.time || "99:99").localeCompare(b.t.time || "99:99") || (a.t.createdAt || 0) - (b.t.createdAt || 0));
+  }
+
+  const dotsHTML = d => { const w = workoutFor(key(d)); return '<span class="dots">' + (w && w.plan ? "<b></b>" : "") + "<i></i>".repeat(Math.min(occurrences(d).length, w && w.plan ? 2 : 3)) + "</span>"; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // ---------- Workouts ----------
+  // plan:     {kind:"plan", name, order, exercises:[{name, sets, reps, weight}]}
+  // rotation: doc "rotation" {kind:"rotation", sequence:[planId | "rest"], start, overrides:{date: planId | "rest"}}
+  // log:      doc "log-<date>" {kind:"log", date, planId, planName, done, entries:[{name, done, sets:[{w, r}]}]}
+  let openWo = null;   // date whose workout log is expanded
+  const plans = () => entries().filter(([, t]) => t.kind === "plan").sort(([, a], [, b]) => (a.order || 0) - (b.order || 0));
+  const rotation = () => tasks.rotation && tasks.rotation.kind === "rotation" ? tasks.rotation : null;
+  const logFor = k => tasks["log-" + k] && tasks["log-" + k].kind === "log" ? tasks["log-" + k] : null;
+  const newId = p => p + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  // What is planned on date k: {id, plan} for a workout, {id:"rest"} for rest, or null
+  function workoutFor(k) {
+    const r = rotation();
+    let id = r && r.overrides && r.overrides[k];
+    if (!id) { const lg = logFor(k); if (lg) id = lg.planId; }
+    if (!id && r && r.sequence && r.sequence.length && r.start && r.start <= k) id = r.sequence[(dayNum(k) - dayNum(r.start)) % r.sequence.length];
+    if (!id) return null;
+    if (id === "rest") return { id: "rest" };
+    const plan = tasks[id];
+    return plan && plan.kind === "plan" ? { id, plan } : null;
+  }
+
+  // The log to show for date k: the saved one, or a fresh one prefilled from the last time
+  function logView(k, id, plan) {
+    const lg = logFor(k);
+    if (lg && lg.planId === id) return lg;
+    const past = entries().filter(([, t]) => t.kind === "log" && t.date < k).map(([, t]) => t).sort((a, b) => b.date.localeCompare(a.date));
+    return {
+      kind: "log", date: k, planId: id, planName: plan.name, done: false,
+      entries: (plan.exercises || []).map(ex => {
+        let prev = null;
+        for (const l of past) { const e = (l.entries || []).find(e => e.name === ex.name); if (e) { prev = e; break; } }
+        const sets = [];
+        for (let i = 0; i < Math.max(1, ex.sets | 0); i++) {
+          const ps = prev && prev.sets && (prev.sets[i] || prev.sets[prev.sets.length - 1]);
+          sets.push({ w: ps && ps.w !== "" && ps.w != null ? ps.w : (ex.weight ?? ""), r: ex.reps ?? "" });
+        }
+        return { name: ex.name, done: false, sets };
+      })
+    };
+  }
+  const saveLog = lg => store.set("log-" + lg.date, JSON.parse(JSON.stringify(lg)));
+  function setOverride(k, id) {
+    const r = rotation() || { kind: "rotation", sequence: [], start: key(today()), overrides: {} };
+    const o = Object.assign({}, r.overrides || {});
+    o[k] = id;
+    store.set("rotation", Object.assign({}, r, { overrides: o }));
+  }
+  const CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" style="color:var(--accent-fg)"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
+
+  function changeSelect(k, current) {
+    const sel = document.createElement("select");
+    sel.id = "wo-change-" + k; sel.setAttribute("aria-label", "Workout for this day");
+    plans().forEach(([pid, p]) => { const o = document.createElement("option"); o.value = pid; o.textContent = p.name; sel.appendChild(o); });
+    const r = document.createElement("option"); r.value = "rest"; r.textContent = "Rest"; sel.appendChild(r);
+    sel.value = current;
+    sel.onchange = () => setOverride(k, sel.value);
+    return sel;
+  }
+
+  // The workout row at the top of the daily checklist
+  function workoutRow(k) {
+    const w = workoutFor(k);
+    if (!w) return null;
+    const li = document.createElement("li");
+    if (w.id === "rest") {
+      li.className = "item wo rest";
+      const sp = document.createElement("span");
+      const text = document.createElement("span"); text.className = "text";
+      const tt = document.createElement("span"); tt.className = "t"; tt.textContent = "Rest day";
+      const meta = document.createElement("span"); meta.className = "meta"; const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = "Workout rotation"; meta.appendChild(tag);
+      text.append(tt, meta);
+      li.append(sp, text, changeSelect(k, "rest"));
+      return { li, done: null };
+    }
+    const lg = logView(k, w.id, w.plan);
+    li.className = "item wo" + (lg.done ? " done" : "");
+    const chk = document.createElement("button"); chk.className = "check"; chk.innerHTML = CHECK;
+    chk.setAttribute("aria-label", lg.done ? "Mark workout as not done" : "Mark workout as done");
+    chk.onclick = () => { lg.done = !lg.done; if (lg.done) lg.entries.forEach(e => e.done = true); saveLog(lg); };
+    const text = document.createElement("span"); text.className = "text";
+    const tt = document.createElement("span"); tt.className = "t"; tt.textContent = w.plan.name;
+    const meta = document.createElement("span"); meta.className = "meta";
+    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = "Workout";
+    const cnt = document.createElement("span"); const nd = lg.entries.filter(e => e.done).length;
+    cnt.textContent = nd + " / " + lg.entries.length + " exercises";
+    meta.append(tag, cnt); text.append(tt, meta);
+    const open = openWo === k;
+    const ex = document.createElement("button"); ex.className = "expand"; ex.textContent = open ? "Close" : "Log";
+    ex.setAttribute("aria-expanded", open);
+    ex.onclick = () => { openWo = open ? null : k; render(); };
+    li.append(chk, text, ex);
+    if (open) li.appendChild(logEditor(k, w, lg));
+    return { li, done: lg.done };
+  }
+
+  // Start/end photos from the public-domain Free Exercise DB (github.com/yuhonas/free-exercise-db)
+  const DEMOS = [
+    ["floor press", "Dumbbell_Floor_Press"], ["push-up", "Pushups"], ["pushup", "Pushups"],
+    ["shoulder press", "Dumbbell_Shoulder_Press"], ["lateral raise", "Side_Lateral_Raise"],
+    ["triceps extension", "Standing_Dumbbell_Triceps_Extension"], ["dumbbell row", "One-Arm_Dumbbell_Row"],
+    ["rear delt", "Seated_Bent-Over_Rear_Delt_Raise"], ["pullover", "Straight-Arm_Dumbbell_Pullover"],
+    ["hammer curl", "Hammer_Curls"], ["superman", "Superman"], ["goblet squat", "Goblet_Squat"],
+    ["romanian deadlift", "Stiff-Legged_Dumbbell_Deadlift"], ["split squat", "Split_Squat_with_Dumbbells"],
+    ["glute bridge", "Butt_Lift_Bridge"], ["calf raise", "Standing_Dumbbell_Calf_Raise"], ["plank", "Plank"]
+  ];
+  const demoFor = name => { const n = String(name).toLowerCase(); const m = DEMOS.find(([q]) => n.includes(q)); return m ? m[1] : null; };
+  const openDemo = new Set();
+  function demoBox(name) {
+    const box = document.createElement("div"); box.className = "demo";
+    const id = demoFor(name);
+    if (id) {
+      const fr = document.createElement("div"); fr.className = "frames";
+      [0, 1].forEach(i => { const im = document.createElement("img"); im.src = "ex/" + id + "-" + i + ".jpg"; im.alt = name + (i ? " (end position)" : " (start position)"); im.loading = "lazy"; fr.appendChild(im); });
+      box.appendChild(fr);
+    }
+    const links = document.createElement("div"); links.className = "demo-links";
+    const yt = document.createElement("a"); yt.href = "https://www.youtube.com/results?search_query=" + encodeURIComponent(name.replace(/\(.*?\)/g, "") + " form"); yt.target = "_blank"; yt.rel = "noopener"; yt.textContent = "Watch videos on YouTube ↗";
+    links.appendChild(yt);
+    if (id) { const c = document.createElement("span"); c.textContent = "Photos: Free Exercise DB"; links.appendChild(c); }
+    box.appendChild(links);
+    return box;
+  }
+
+  function logEditor(k, w, lg) {
+    const box = document.createElement("div"); box.className = "wo-log";
+    const bar = document.createElement("div"); bar.className = "wo-bar";
+    bar.append("Today's workout:", changeSelect(k, w.id));
+    box.appendChild(bar);
+    if (!lg.entries.length) { const p = document.createElement("div"); p.className = "hint"; p.textContent = "This plan has no exercises yet. Add some under Workouts."; box.appendChild(p); }
+    lg.entries.forEach((e, ei) => {
+      const ex = document.createElement("div"); ex.className = "wo-ex" + (e.done ? " done" : "");
+      const head = document.createElement("div"); head.className = "wo-ex-head";
+      const c = document.createElement("button"); c.className = "check mini"; c.innerHTML = CHECK;
+      c.setAttribute("aria-label", (e.done ? "Mark not done: " : "Mark done: ") + e.name);
+      c.onclick = () => { e.done = !e.done; lg.done = lg.entries.every(x => x.done); saveLog(lg); };
+      const nm = document.createElement("span"); nm.textContent = e.name;
+      const dk = k + "|" + e.name, shown = openDemo.has(dk);
+      const how = document.createElement("button"); how.className = "howto"; how.textContent = shown ? "Hide" : "How to";
+      how.setAttribute("aria-expanded", shown);
+      how.onclick = () => { if (shown) openDemo.delete(dk); else openDemo.add(dk); render(); };
+      head.append(c, nm, how);
+      const sets = document.createElement("div"); sets.className = "sets";
+      e.sets.forEach((st, si) => {
+        const s = document.createElement("label"); s.className = "set";
+        const n = document.createElement("span"); n.className = "n"; n.textContent = "#" + (si + 1);
+        const wi = document.createElement("input"); wi.type = "number"; wi.inputMode = "decimal"; wi.step = "0.5"; wi.min = "0"; wi.value = st.w; wi.id = "log-" + k + "-" + ei + "-" + si + "-w"; wi.setAttribute("aria-label", e.name + " set " + (si + 1) + " weight (kg)");
+        const ri = document.createElement("input"); ri.type = "number"; ri.inputMode = "numeric"; ri.min = "0"; ri.value = st.r; ri.id = "log-" + k + "-" + ei + "-" + si + "-r"; ri.setAttribute("aria-label", e.name + " set " + (si + 1) + " reps");
+        wi.onchange = () => { st.w = wi.value === "" ? "" : Number(wi.value); saveLog(lg); };
+        ri.onchange = () => { st.r = ri.value === "" ? "" : Number(ri.value); saveLog(lg); };
+        s.append(n, wi, "kg ×", ri);
+        sets.appendChild(s);
+      });
+      ex.append(head);
+      if (shown) ex.appendChild(demoBox(e.name));
+      ex.appendChild(sets);
+      box.appendChild(ex);
+    });
+    const hint = document.createElement("div"); hint.className = "hint";
+    hint.textContent = "Weights start from your last session. Change a number and it saves.";
+    box.appendChild(hint);
+    return box;
+  }
+
+  // Home template: dumbbells + bodyweight only. Reps marked "each side" are per arm/leg; Plank reps are seconds.
+  const TEMPLATE = [
+    ["Push", [["Dumbbell Floor Press", 4, 10], ["Push-up", 3, 12], ["Dumbbell Shoulder Press", 3, 10], ["Dumbbell Lateral Raise", 3, 15], ["Overhead Dumbbell Triceps Extension", 3, 12]]],
+    ["Pull", [["One-Arm Dumbbell Row (each side)", 4, 10], ["Dumbbell Rear Delt Fly", 3, 15], ["Dumbbell Pullover", 3, 12], ["Dumbbell Hammer Curl", 3, 12], ["Superman", 3, 12]]],
+    ["Legs", [["Goblet Squat", 4, 12], ["Dumbbell Romanian Deadlift", 3, 10], ["Bulgarian Split Squat (each side)", 3, 10], ["Dumbbell Glute Bridge", 3, 15], ["Single-Leg Calf Raise (each side)", 3, 15], ["Plank (seconds)", 3, 40]]]
+  ];
+  function applyTemplate() {
+    const r = rotation();
+    plans().forEach(([pid]) => store.remove(pid));
+    const ids = TEMPLATE.map(([name, exs], i) => {
+      const id = newId("plan");
+      store.set(id, { kind: "plan", name, order: i, exercises: exs.map(([n, st, rp]) => ({ name: n, sets: st, reps: rp, weight: "" })) });
+      return id;
+    });
+    store.set("rotation", { kind: "rotation", sequence: ids.concat("rest"), start: (r && r.start) || key(today()), overrides: {} });
+  }
+
+  function renderGym() {
+    const body = $("gymBody");
+    body.textContent = "";
+    const ps = plans();
+    const r = rotation();
+
+    if (!ps.length) {
+      const sec = document.createElement("div"); sec.className = "gym-sec";
+      const p = document.createElement("div"); p.className = "hint";
+      p.textContent = "No workout plans yet. Start from a Push / Pull / Legs template built for dumbbells and bodyweight (you can edit everything), or make your own plan.";
+      const row = document.createElement("div"); row.className = "row"; row.style.display = "flex"; row.style.gap = "8px"; row.style.flexWrap = "wrap";
+      const t = document.createElement("button"); t.className = "primary"; t.textContent = "Use dumbbell Push / Pull / Legs template";
+      t.onclick = applyTemplate;
+      const b = document.createElement("button"); b.className = "btn"; b.textContent = "+ New plan";
+      b.onclick = addPlan;
+      row.append(t, b);
+      sec.append(p, row);
+      body.appendChild(sec);
+      return;
+    }
+
+    // Rotation
+    const rs = document.createElement("div"); rs.className = "gym-sec";
+    const h = document.createElement("h3"); h.textContent = "Rotation";
+    const seqBox = document.createElement("div"); seqBox.className = "seq";
+    const seq = (r && r.sequence) || [];
+    const saveSeq = ns => store.set("rotation", Object.assign({ kind: "rotation", start: key(today()), overrides: {} }, r || {}, { sequence: ns }));
+    seq.forEach((id, i) => {
+      const it = document.createElement("span"); it.className = "seq-item" + (id === "rest" ? " is-rest" : "");
+      const n = document.createElement("span"); n.className = "n"; n.textContent = "Day " + (i + 1);
+      const name = document.createElement("span"); name.textContent = id === "rest" ? "Rest" : (tasks[id] ? tasks[id].name : "(deleted)");
+      const left = document.createElement("button"); left.textContent = "‹"; left.setAttribute("aria-label", "Move earlier"); left.disabled = i === 0;
+      left.onclick = () => { const ns = seq.slice(); [ns[i - 1], ns[i]] = [ns[i], ns[i - 1]]; saveSeq(ns); };
+      const x = document.createElement("button"); x.textContent = "×"; x.setAttribute("aria-label", "Remove from rotation");
+      x.onclick = () => saveSeq(seq.filter((_, j) => j !== i));
+      it.append(n, name, left, x);
+      seqBox.appendChild(it);
+    });
+    const add = document.createElement("select"); add.id = "seq-add"; add.setAttribute("aria-label", "Add to rotation");
+    add.innerHTML = '<option value="">+ Add day…</option>';
+    ps.forEach(([pid, p]) => { const o = document.createElement("option"); o.value = pid; o.textContent = p.name; add.appendChild(o); });
+    const ro = document.createElement("option"); ro.value = "rest"; ro.textContent = "Rest"; add.appendChild(ro);
+    add.onchange = () => { if (add.value) saveSeq(seq.concat(add.value)); };
+    seqBox.appendChild(add);
+
+    const startRow = document.createElement("div"); startRow.className = "rule";
+    const st = document.createElement("input"); st.type = "date"; st.id = "rot-start"; st.value = (r && r.start) || key(today()); st.setAttribute("aria-label", "Rotation start date");
+    st.onchange = () => { if (st.value) store.set("rotation", Object.assign({ kind: "rotation", sequence: seq, overrides: {} }, r || {}, { start: st.value })); };
+    startRow.append("Day 1 is ", st);
+    const preview = document.createElement("div"); preview.className = "hint";
+    const t0 = today(), names = [];
+    for (let i = 0; i < 4; i++) { const d = new Date(t0); d.setDate(d.getDate() + i); const w = workoutFor(key(d)); names.push((i === 0 ? "Today" : i === 1 ? "Tomorrow" : WD[d.getDay()]) + ": " + (!w ? "—" : w.id === "rest" ? "Rest" : w.plan.name)); }
+    preview.textContent = seq.length ? names.join(" · ") : "Add plans to the rotation in the order you train them.";
+    const tip = document.createElement("div"); tip.className = "hint";
+    tip.textContent = "Missed a day? Change that day's workout from the daily list, or move Day 1 later to shift the whole rotation.";
+    rs.append(h, seqBox, startRow, preview, tip);
+    body.appendChild(rs);
+
+    // Plans
+    ps.forEach(([pid, p]) => {
+      const sec = document.createElement("div"); sec.className = "gym-sec";
+      const card = document.createElement("div"); card.className = "plan";
+      const top = document.createElement("div"); top.style.display = "flex"; top.style.gap = "8px"; top.style.alignItems = "center";
+      const nm = document.createElement("input"); nm.type = "text"; nm.className = "plan-name"; nm.value = p.name; nm.id = "plan-name-" + pid; nm.maxLength = 60; nm.setAttribute("aria-label", "Plan name");
+      nm.onchange = () => { const v = nm.value.trim(); if (v) store.update(pid, { name: v }); };
+      const del = document.createElement("button"); del.className = "btn warn"; del.textContent = "Delete plan";
+      del.onclick = () => {
+        if (del.dataset.armed) { store.remove(pid); if (r) saveSeq(seq.filter(x => x !== pid)); }
+        else { del.dataset.armed = "1"; del.textContent = "Tap again to delete"; }
+      };
+      top.append(nm, del);
+      card.appendChild(top);
+      const exs = (p.exercises || []).map(e => Object.assign({}, e));
+      const saveEx = () => store.update(pid, { exercises: exs });
+      const hd = document.createElement("div"); hd.className = "ex-row ex-head";
+      hd.innerHTML = "<span>Exercise</span><span>Sets</span><span></span><span>Reps</span><span>Start kg</span><span></span>";
+      if (exs.length) card.appendChild(hd);
+      exs.forEach((e, i) => {
+        const row = document.createElement("div"); row.className = "ex-row";
+        const mk = (type, val, label, f) => { const el = document.createElement("input"); el.type = type; el.value = val ?? ""; el.id = "ex-" + pid + "-" + i + "-" + f; el.setAttribute("aria-label", label); if (type === "number") { el.min = "0"; el.inputMode = "decimal"; } el.onchange = () => { e[f] = type === "number" ? (el.value === "" ? "" : Number(el.value)) : el.value.trim(); saveEx(); }; return el; };
+        const x = document.createElement("button"); x.className = "del"; x.textContent = "×"; x.setAttribute("aria-label", "Remove " + e.name);
+        x.onclick = () => { exs.splice(i, 1); saveEx(); };
+        const by = document.createElement("span"); by.textContent = "×"; by.style.textAlign = "center";
+        row.append(mk("text", e.name, "Exercise name", "name"), mk("number", e.sets, "Sets", "sets"), by, mk("number", e.reps, "Reps", "reps"), mk("number", e.weight, "Starting weight (kg)", "weight"), x);
+        card.appendChild(row);
+      });
+      const addEx = document.createElement("button"); addEx.className = "addTime"; addEx.textContent = "+ Exercise"; addEx.style.alignSelf = "flex-start";
+      addEx.onclick = () => { exs.push({ name: "New exercise", sets: 3, reps: 10, weight: "" }); saveEx(); };
+      card.appendChild(addEx);
+      sec.appendChild(card);
+      body.appendChild(sec);
+    });
+    const last = document.createElement("div"); last.className = "gym-sec";
+    const np = document.createElement("button"); np.className = "btn"; np.textContent = "+ New plan"; np.style.alignSelf = "flex-start";
+    np.onclick = addPlan;
+    const rt = document.createElement("button"); rt.className = "btn"; rt.textContent = "Replace all plans with dumbbell template"; rt.style.alignSelf = "flex-start";
+    rt.onclick = () => {
+      if (rt.dataset.armed) applyTemplate();
+      else { rt.dataset.armed = "1"; rt.classList.add("warn"); rt.textContent = "Tap again: this replaces your plans (past logs stay)"; }
+    };
+    last.append(np, rt);
+    body.appendChild(last);
+  }
+  function addPlan() {
+    const n = plans().length;
+    store.set(newId("plan"), { kind: "plan", name: "Plan " + (n + 1), order: n, exercises: [] });
+  }
+
+  function pick(d) { selected = d; render(); }
+
+  function renderWeek(tk, sk) {
+    const ws = new Date(selected); ws.setDate(ws.getDate() - ws.getDay());
+    const week = $("week");
+    week.textContent = "";
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(ws); d.setDate(ws.getDate() + i);
+      const k = key(d), o = offInfo(d);
+      const b = document.createElement("button");
+      b.className = "day" + (o.off ? " off" : "") + (k === tk ? " today" : "") + (k === sk ? " sel" : "");
+      b.setAttribute("aria-label", nice(d) + (o.name ? ", " + o.name : ""));
+      if (o.name) b.title = o.name;
+      b.innerHTML = '<span class="wd">' + WD[d.getDay()] + '</span><span class="dn">' + d.getDate() + "</span>" + dotsHTML(d);
+      b.onclick = () => pick(d);
+      week.appendChild(b);
+    }
+  }
+
+  function renderMonth(tk, sk) {
+    const grid = $("monthGrid");
+    grid.textContent = "";
+    const first = new Date(selected.getFullYear(), selected.getMonth(), 1);
+    const start = new Date(first); start.setDate(1 - first.getDay());
+    const last = new Date(selected.getFullYear(), selected.getMonth() + 1, 0);
+    const cells = Math.ceil((first.getDay() + last.getDate()) / 7) * 7;
+    for (let i = 0; i < cells; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i);
+      const k = key(d), o = offInfo(d);
+      const b = document.createElement("button");
+      b.className = "cell" + (o.off ? " off" : "") + (o.name ? " hol" : "") + (d.getMonth() !== selected.getMonth() ? " out" : "") + (k === tk ? " today" : "") + (k === sk ? " sel" : "");
+      b.setAttribute("aria-label", nice(d) + (o.name ? ", " + o.name : ""));
+      if (o.name) b.title = o.name;
+      b.innerHTML = '<span class="dn">' + d.getDate() + "</span>" + (o.short ? '<span class="hn">' + esc(o.short) + "</span>" : "") + dotsHTML(d);
+      b.onclick = () => pick(d);
+      grid.appendChild(b);
+    }
+  }
+
+  function renderDay(tk, sk) {
+    const o = offInfo(selected), mine = myOffId(sk);
+    const h = $("dayLabel");
+    h.textContent = nice(selected) + (sk === tk ? " · Today" : "");
+    if (o.name) { const p = document.createElement("span"); p.className = "pill"; p.textContent = o.name; h.appendChild(p); }
+    const tog = $("offToggle");
+    tog.hidden = !!HOLIDAYS[sk];
+    tog.textContent = mine ? "Remove day off" : "Mark as day off";
+    tog.onclick = () => { if (!store) return; if (mine) store.remove(mine); else store.add({ kind: "dayoff", date: sk }); };
+
+    const items = occurrences(selected);
+    const wr = workoutRow(sk);
+    const total = items.length + (wr && wr.done !== null ? 1 : 0);
+    const done = items.filter(x => x.done).length + (wr && wr.done ? 1 : 0);
+    $("progress").textContent = total ? done + " / " + total + " done" : "";
+
+    const list = $("list");
+    list.textContent = "";
+    if (wr) list.appendChild(wr.li);
+    if (!items.length && !wr) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = o.off ? "Day off. Nothing planned." : "Nothing planned yet. Add your first task below.";
+      list.appendChild(li);
+    }
+    items.forEach(({ id, t, done }) => {
+      const rec = isRec(t);
+      const li = document.createElement("li");
+      li.className = "item" + (done ? " done" : "");
+      const chk = document.createElement("button"); chk.className = "check"; chk.setAttribute("aria-label", done ? "Mark as not done" : "Mark as done");
+      chk.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" style="color:var(--accent-fg)"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
+      chk.onclick = () => {
+        if (rec) { const m = Object.assign({}, t.doneDates || {}); if (done) delete m[sk]; else m[sk] = true; store.update(id, { doneDates: m }); }
+        else store.update(id, { done: !done });
+      };
+      const text = document.createElement("span"); text.className = "text";
+      const tt = document.createElement("span"); tt.className = "t"; tt.textContent = t.text;
+      text.appendChild(tt);
+      if (t.time || rec) {
+        const meta = document.createElement("span"); meta.className = "meta";
+        if (t.time) { const tm = document.createElement("span"); tm.className = "time"; tm.textContent = t.time; meta.appendChild(tm); }
+        if (t.duration) { const du = document.createElement("span"); du.className = "time"; du.textContent = fmtDur(t.duration); meta.appendChild(du); }
+        if (rec) { const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = "↻ " + recLabel(t); meta.appendChild(tag); }
+        text.appendChild(meta);
+      }
+      const del = document.createElement("button"); del.className = "del"; del.textContent = "×";
+      del.setAttribute("aria-label", rec ? "Skip this day" : "Delete");
+      del.title = rec ? "Remove from this day only (delete it for good under Repeating)" : "Delete";
+      del.onclick = () => {
+        if (rec) { const s = Object.assign({}, t.skip || {}); s[sk] = true; store.update(id, { skip: s }); }
+        else store.remove(id);
+      };
+      li.append(chk, text, del);
+      list.appendChild(li);
+    });
+  }
+
+  function renderRec() {
+    const box = $("recList");
+    box.textContent = "";
+    const recs = entries().filter(([, t]) => isRec(t))
+      .sort(([, a], [, b]) => (a.time || "99:99").localeCompare(b.time || "99:99") || (a.createdAt || 0) - (b.createdAt || 0));
+    if (!recs.length) {
+      const p = document.createElement("div"); p.className = "empty";
+      p.textContent = "No repeating tasks yet. Add one below and choose how often it repeats.";
+      box.appendChild(p);
+    }
+    recs.forEach(([id, t]) => {
+      if (editing === id) {
+        // Older weekly items open as "every 7 days" from their first matching day
+        let every = t.repeat === "interval" ? t.every : 7, start = t.start || key(today());
+        if (t.repeat !== "interval") {
+          const s = new Date(start + "T00:00:00");
+          for (let i = 0; i < 7 && !daysOf(t).includes(s.getDay()); i++) s.setDate(s.getDate() + 1);
+          start = key(s);
+        }
+        const ed = document.createElement("div"); ed.className = "rec-edit";
+        const r1 = document.createElement("div"); r1.className = "row";
+        const ti = document.createElement("input"); ti.type = "text"; ti.className = "grow"; ti.value = t.text; ti.maxLength = 200; ti.id = "edit-text-" + id; ti.setAttribute("aria-label", "Task");
+        const tm = document.createElement("input"); tm.type = "time"; tm.value = t.time || ""; tm.id = "edit-time-" + id; tm.setAttribute("aria-label", "Time (optional)");
+        const du = document.createElement("input"); du.type = "number"; du.className = "every"; du.min = "1"; du.max = "1440"; du.placeholder = "—"; du.value = t.duration || ""; du.id = "edit-dur-" + id; du.setAttribute("aria-label", "Duration in minutes (optional)");
+        const duw = document.createElement("span"); duw.className = "rule"; duw.append(du, " min");
+        r1.append(ti, tm, duw);
+        const rule = document.createElement("div"); rule.className = "rule";
+        const ev = document.createElement("input"); ev.type = "number"; ev.className = "every"; ev.min = "1"; ev.max = "365"; ev.value = every; ev.id = "edit-every-" + id; ev.setAttribute("aria-label", "Days between repeats");
+        const st = document.createElement("input"); st.type = "date"; st.value = start; st.id = "edit-start-" + id; st.setAttribute("aria-label", "Start date");
+        rule.append("Every ", ev, " day(s), starting ", st);
+        const r2 = document.createElement("div"); r2.className = "row"; r2.style.justifyContent = "space-between";
+        const left = document.createElement("div"); left.className = "row";
+        const save = document.createElement("button"); save.type = "button"; save.className = "primary"; save.textContent = "Save";
+        save.onclick = () => {
+          const text = ti.value.trim();
+          const n = parseInt(ev.value, 10);
+          if (!text || !(n >= 1) || !st.value) { $("status").textContent = "Fill in the task, how many days apart, and a start date."; return; }
+          editing = null;
+          store.update(id, { repeat: "interval", every: Math.min(n, 365), start: st.value, text, time: tm.value || "", duration: Math.min(parseInt(du.value, 10) || 0, 1440) || null, weekdays: null, weekday: null });
+        };
+        const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "btn"; cancel.textContent = "Cancel";
+        cancel.onclick = () => { editing = null; render(); };
+        left.append(save, cancel);
+        const del = document.createElement("button"); del.type = "button"; del.className = "btn warn"; del.textContent = "Delete repeating task";
+        del.onclick = () => { editing = null; store.remove(id); };
+        r2.append(left, del);
+        ed.append(r1, rule, r2);
+        box.appendChild(ed);
+        return;
+      }
+      const row = document.createElement("div"); row.className = "rec-row";
+      const text = document.createElement("span"); text.className = "text";
+      const tt = document.createElement("span"); tt.textContent = t.text;
+      const meta = document.createElement("span"); meta.className = "meta";
+      const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = "↻ " + recLabel(t);
+      meta.appendChild(tag);
+      if (t.start) { const since = document.createElement("span"); since.textContent = "from " + MON[Number(t.start.slice(5, 7)) - 1] + " " + Number(t.start.slice(8)); meta.appendChild(since); }
+      if (t.time) { const tm = document.createElement("span"); tm.className = "time"; tm.textContent = t.time; meta.appendChild(tm); }
+        if (t.duration) { const du = document.createElement("span"); du.className = "time"; du.textContent = fmtDur(t.duration); meta.appendChild(du); }
+      text.append(tt, meta);
+      const eb = document.createElement("button"); eb.className = "btn"; eb.textContent = "Edit";
+      eb.onclick = () => { editing = id; render(); };
+      row.append(text, eb);
+      box.appendChild(row);
+    });
+    if (!$("recStart").value) $("recStart").value = key(today());
+  }
+
+  function render() {
+    const tk = key(today()), sk = key(selected);
+    const keep = document.activeElement && document.activeElement.id;
+    $("title").textContent = view === "gym" ? "Workouts" : view === "rec" ? "Repeating" : MONTHS[selected.getMonth()] + " " + selected.getFullYear();
+    $("viewWeek").setAttribute("aria-pressed", view === "week");
+    $("viewMonth").setAttribute("aria-pressed", view === "month");
+    $("viewRec").setAttribute("aria-pressed", view === "rec");
+    $("viewGym").setAttribute("aria-pressed", view === "gym");
+    $("prev").setAttribute("aria-label", view === "week" ? "Previous week" : "Previous month");
+    $("next").setAttribute("aria-label", view === "week" ? "Next week" : "Next month");
+    const side = view === "rec" || view === "gym";
+    $("nav").hidden = side;
+    $("week").hidden = view !== "week";
+    $("month").hidden = view !== "month";
+    $("dayPanel").hidden = side;
+    $("recPanel").hidden = view !== "rec";
+    $("gymPanel").hidden = view !== "gym";
+    if (view === "rec") renderRec();
+    else if (view === "gym") renderGym();
+    else { if (view === "week") renderWeek(tk, sk); else renderMonth(tk, sk); renderDay(tk, sk); }
+    if (keep && $(keep) && document.activeElement !== $(keep)) $(keep).focus();
+  }
+
+  function setView(v) { view = v; editing = null; if (v === "week" || v === "month") { try { localStorage.setItem("day-planner-view", v); } catch (e) {} } render(); }
+  $("viewWeek").onclick = () => setView("week");
+  $("viewMonth").onclick = () => setView("month");
+  $("viewRec").onclick = () => setView("rec");
+  $("viewGym").onclick = () => setView("gym");
+
+  function shift(dir) {
+    const d = new Date(selected);
+    if (view === "week") d.setDate(d.getDate() + 7 * dir);
+    else { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + dir); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+    pick(d);
+  }
+  $("prev").onclick = () => shift(-1);
+  $("next").onclick = () => shift(1);
+  $("todayBtn").onclick = () => pick(today());
+  $("addTime").onclick = () => { $("addTime").hidden = true; $("newTime").hidden = false; $("newTime").focus(); };
+
+  $("addForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const text = $("newText").value.trim();
+    if (!text || !store) return;
+    store.add({ date: key(selected), time: $("newTime").value || "", text, done: false, createdAt: Date.now() });
+    $("newText").value = "";
+    $("newTime").value = "";
+    $("newTime").hidden = true;
+    $("addTime").hidden = false;
+    $("newText").focus();
+  });
+
+  $("recForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const text = $("recText").value.trim();
+    if (!text || !store) return;
+    const n = parseInt($("recEvery").value, 10);
+    if (!(n >= 1) || !$("recStart").value) { $("status").textContent = "Fill in how many days apart and a start date."; return; }
+    store.add({ repeat: "interval", every: Math.min(n, 365), start: $("recStart").value, time: $("recTime").value || "", duration: Math.min(parseInt($("recDur").value, 10) || 0, 1440) || null, text, createdAt: Date.now(), doneDates: {}, skip: {} });
+    $("recText").value = "";
+    $("recTime").value = "";
+    $("recDur").value = "";
+    $("recEvery").value = "1";
+    $("recText").focus();
+  });
+
+  // Local fallback: only this browser keeps the data
+  function localStore() {
+    const LS = "day-planner-tasks";
+    try { tasks = JSON.parse(localStorage.getItem(LS) || "{}") || {}; } catch (e) { tasks = {}; }
+    const save = () => { try { localStorage.setItem(LS, JSON.stringify(tasks)); } catch (e) {} render(); };
+    return {
+      add(t) { tasks["t" + Date.now() + Math.random().toString(36).slice(2, 6)] = t; save(); },
+      update(id, p) { tasks[id] = Object.assign({}, tasks[id], p); save(); },
+      set(id, d) { tasks[id] = d; save(); },
+      remove(id) { delete tasks[id]; save(); }
+    };
+  }
+
+  async function init() {
+    render();
+    let db = null, user = null;
+    try {
+      if (window.claude && window.claude.use) {
+        [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+      }
+    } catch (e) {}
+    const uid = db && user ? await user.id().catch(() => null) : null;
+    if (!db || !uid) {
+      store = localStore();
+      $("status").textContent = "Saved in this browser only. Sign in to claude.ai to sync across devices.";
+      render();
+      return;
+    }
+    const col = db.collection("data/users/" + uid);
+    const timer = setTimeout(() => { $("status").textContent = "Slow connection. Your tasks may still be loading."; }, 10000);
+    col.onSnapshot(snap => {
+      clearTimeout(timer);
+      const next = {};
+      snap.docs.forEach(d => { next[d.id] = d.data(); });
+      tasks = next;
+      $("status").textContent = "Synced to your account. Only you can see this.";
+      render();
+    }, () => { clearTimeout(timer); $("status").textContent = "Couldn't load your tasks. Refresh the page to try again."; });
+    const fail = () => { $("status").textContent = "Couldn't save. Please try again."; };
+    store = {
+      add(t) { col.add(t).catch(fail); },
+      update(id, p) { col.doc(id).update(p).catch(fail); },
+      set(id, d) { col.doc(id).set(d).catch(fail); },
+      remove(id) { col.doc(id).delete().catch(fail); }
+    };
+  }
+  init();
+})();
+</script>
+
+</body></html>
